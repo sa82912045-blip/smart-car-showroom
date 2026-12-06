@@ -485,6 +485,41 @@ function App() {
     }
   }
 
+  // Delete Admin Request
+  const deleteAdminRequest = async (type, requestId) => {
+    const confirmed = window.confirm(
+      'Are you sure you want to permanently delete this request?'
+    )
+
+    if (!confirmed) return
+
+    const endpoints = {
+      selling: 'selling-requests',
+      inspection: 'inspection-requests',
+      maintenance: 'maintenance-requests'
+    }
+
+    try {
+      setAdminError('')
+
+      const response = await fetch(
+        `${API}/api/admin/${endpoints[type]}/${requestId}`,
+        { method: 'DELETE' }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Request deletion failed')
+      }
+
+      await loadAdminDashboard()
+      alert('Request deleted successfully!')
+    } catch (error) {
+      setAdminError(error.message)
+    }
+  }
+
   // Navigation Helper
   const scrollToSection = (id) => {
     document.getElementById(id)?.scrollIntoView({
@@ -1333,6 +1368,7 @@ function App() {
 
     <div className="request-groups">
 
+   
       {/* SELLING REQUESTS */}
       <div className="request-group">
         <h3>Selling Requests</h3>
@@ -1385,6 +1421,16 @@ function App() {
                     <option value="Completed">Completed</option>
                   </select>
                 </div>
+
+                <button
+                  type="button"
+                  className="delete-btn"
+                  onClick={() =>
+                    deleteAdminRequest("selling", request.id)
+                  }
+                >
+                  Delete Request
+                </button>
               </div>
             )
           })
@@ -1445,6 +1491,16 @@ function App() {
                     <option value="Completed">Completed</option>
                   </select>
                 </div>
+
+                <button
+                  type="button"
+                  className="delete-btn"
+                  onClick={() =>
+                    deleteAdminRequest("inspection", request.id)
+                  }
+                >
+                  Delete Request
+                </button>
               </div>
             )
           })
@@ -1505,6 +1561,16 @@ function App() {
                     <option value="Completed">Completed</option>
                   </select>
                 </div>
+
+                <button
+                  type="button"
+                  className="delete-btn"
+                  onClick={() =>
+                    deleteAdminRequest("maintenance", request.id)
+                  }
+                >
+                  Delete Request
+                </button>
               </div>
             )
           })

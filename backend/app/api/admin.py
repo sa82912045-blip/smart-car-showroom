@@ -1,4 +1,13 @@
-from fastapi import APIRouter, HTTPException
+
+import os
+import json
+import time
+import hmac
+import hashlib
+import secrets
+import base64
+
+from fastapi import APIRouter, HTTPException, Header, Depends
 from pydantic import BaseModel
 
 from database.db_postgres import (
@@ -7,7 +16,10 @@ from database.db_postgres import (
     get_all_maintenance_requests,
     update_selling_request_status,
     update_inspection_request_status,
-    update_maintenance_request_status
+    update_maintenance_request_status,
+    delete_selling_request,
+    delete_inspection_request,
+    delete_maintenance_request
 )
 
 router = APIRouter(
@@ -16,58 +28,204 @@ router = APIRouter(
 )
 
 
+class AdminLogin(BaseModel):
+    username: str
+    password: str
+
+
 class StatusUpdate(BaseModel):
     status: str
 
 
-@router.get("/selling-requests")
+def create_token(username: str):
+    secret = os.getenv("ADMIN_TOKEN_SECRET")
+
+    if not secret:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin token secret is not configured."
+        )
+
+    payload = {
+        "username": username,
+        "expires": int(time.time()) + 3600
+    }
+
+    encoded = base64.urlsafe_b64encode(
+        json.dumps(payload).encode()
+    ).decode().rstrip("=")
+
+    signature = hmac.new(
+        secret.encode(),
+        encoded.encode(),
+        hashlib.sha256
+    ).hexdigest()
+
+    return f"{encoded}.{signature}"
+
+
+def verify_admin(authorization: str = Header(default="")):
+    secret = os.getenv("ADMIN_TOKEN_SECRET")
+
+    if not secret:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin authentication is not configured."
+        )
+
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Admin login required."
+        )
+
+    token = authorization[7:]
+
+    try:
+        encoded, supplied_signature = token.rsplit(".", 1)
+
+        expected_signature = hmac.new(
+            secret.encode(),
+            encoded.encode(),
+            hashlib.sha256
+        ).hexdigest()
+
+        if not secrets.compare_digest(
+            supplied_signature,
+            expected_signature
+        ):
+            raise ValueError("Invalid signature")
+
+        padding = "=" * (-len(encoded) % 4)
+
+        payload = json.loads(
+            base64.urlsafe_b64decode(encoded + padding)
+        )
+
+        if payload["expires"] < int(time.time()):
+            raise ValueError("Token expired")
+
+        return payload["username"]
+
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired admin token."
+        )
+
+
+@router.post("/login")
+def admin_login(data: AdminLogin):
+    username = os.getenv("ADMIN_USERNAME")
+    password = os.getenv("ADMIN_PASSWORD")
+
+    if not username or not password:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin login is not configured."
+        )
+
+    username_valid = secrets.compare_digest(
+        data.username,
+        username
+    )
+
+    password_valid = secrets.compare_digest(
+        data.password,
+        password
+    )
+
+    if not username_valid or not password_valid:
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect admin username or password."
+        )
+
+    return {
+        "access_token": create_token(data.username),
+        "token_type": "bearer",
+        "expires_in": 3600
+    }
+
+
+protected_router = APIRouter(
+    dependencies=[Depends(verify_admin)]
+)
+
+
+@protected_router.get("/selling-requests")
 def selling_requests():
     return {"requests": get_all_selling_requests()}
 
 
-@router.get("/inspection-requests")
+@protected_router.get("/inspection-requests")
 def inspection_requests():
     return {"requests": get_all_inspection_requests()}
 
 
-@router.get("/maintenance-requests")
+@protected_router.get("/maintenance-requests")
 def maintenance_requests():
     return {"requests": get_all_maintenance_requests()}
 
 
-@router.patch("/selling-requests/{request_id}")
+@protected_router.patch("/selling-requests/{request_id}")
 def update_selling_status(request_id: int, data: StatusUpdate):
-    try:
-        update_selling_request_status(request_id, data.status)
-        return {
-            "status": "success",
-            "message": "Selling request status updated."
-        }
-    except Exception as error:
-        raise HTTPException(status_code=500, detail=str(error))
+    updated = update_selling_request_status(request_id, data.status)
+
+    if not updated:
+        raise HTTPException(status_code=404, detail="Selling request not found.")
+
+    return {"status": "success", "message": "Selling request status updated."}
 
 
-@router.patch("/inspection-requests/{request_id}")
+@protected_router.patch("/inspection-requests/{request_id}")
 def update_inspection_status(request_id: int, data: StatusUpdate):
     updated = update_inspection_request_status(request_id, data.status)
 
     if not updated:
         raise HTTPException(status_code=404, detail="Inspection request not found.")
 
-    return {
-        "status": "success",
-        "message": "Inspection request status updated."
-    }
+    return {"status": "success", "message": "Inspection request status updated."}
 
 
-@router.patch("/maintenance-requests/{request_id}")
+@protected_router.patch("/maintenance-requests/{request_id}")
 def update_maintenance_status(request_id: int, data: StatusUpdate):
     updated = update_maintenance_request_status(request_id, data.status)
 
     if not updated:
         raise HTTPException(status_code=404, detail="Maintenance request not found.")
 
-    return {
-        "status": "success",
-        "message": "Maintenance request status updated."
-    }
+    return {"status": "success", "message": "Maintenance request status updated."}
+
+
+@protected_router.delete("/selling-requests/{request_id}")
+def remove_selling_request(request_id: int):
+    deleted = delete_selling_request(request_id)
+
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Selling request not found.")
+
+    return {"status": "success", "message": "Selling request deleted."}
+
+
+@protected_router.delete("/inspection-requests/{request_id}")
+def remove_inspection_request(request_id: int):
+    deleted = delete_inspection_request(request_id)
+
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Inspection request not found.")
+
+    return {"status": "success", "message": "Inspection request deleted."}
+
+
+@protected_router.delete("/maintenance-requests/{request_id}")
+def remove_maintenance_request(request_id: int):
+    deleted = delete_maintenance_request(request_id)
+
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Maintenance request not found.")
+
+    return {"status": "success", "message": "Maintenance request deleted."}
+
+
+router.include_router(protected_router)

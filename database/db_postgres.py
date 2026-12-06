@@ -312,3 +312,31 @@ def update_maintenance_request_status(request_id, status):
                 UPDATE maintenance_requests SET status = %s WHERE id = %s
             """, (status, request_id))
             return cursor.rowcount > 0
+def delete_selling_request(request_id):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM selling_requests WHERE id = %s",
+                (request_id,)
+            )
+            return cursor.rowcount > 0
+
+
+def delete_inspection_request(request_id):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM inspection_requests WHERE id = %s",
+                (request_id,)
+            )
+            return cursor.rowcount > 0
+
+
+def delete_maintenance_request(request_id):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM maintenance_requests WHERE id = %s",
+                (request_id,)
+            )
+            return cursor.rowcount > 0
