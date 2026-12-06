@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from database.db import (
+from database.db_postgres import (
     get_all_selling_requests,
     get_all_inspection_requests,
     get_all_maintenance_requests,

@@ -3,7 +3,7 @@
 import os
 import joblib
 import pandas as pd
-from database.db import save_selling_request
+from database.db_postgres import save_selling_request
 
 from pathlib import Path
 from dotenv import load_dotenv
@@ -231,3 +231,4 @@ def ask_selling_agent(chat, user_message):
     print("DEBUG HISTORY:", chat.get_history())
 
     return response.text
+

@@ -1,18 +1,17 @@
 
-import sqlite3
 import os
-from pathlib import Path
 
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
 from ml_model.predict_price import predict_car_price
+from database.db_postgres import get_connection
 
 load_dotenv()
 
 
-# Search cars from database
+# Search cars from PostgreSQL database
 def search_cars(
     max_budget: float,
     make: str = "",
@@ -20,48 +19,32 @@ def search_cars(
 ):
     """Search all matching cars and return the 12 cheapest results."""
 
-    connection = sqlite3.connect(
-        str(
-            Path(__file__).resolve().parent.parent
-            / "database"
-            / "cars.db"
-        )
-    )
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            query = """
+                SELECT *
+                FROM cars
+                WHERE price_lakh <= %s
+            """
 
-    connection.row_factory = sqlite3.Row
+            parameters = [max_budget]
 
-    try:
-        cursor = connection.cursor()
+            if make:
+                query += " AND make ILIKE %s"
+                parameters.append(f"%{make}%")
 
-        query = """
-            SELECT *
-            FROM cars
-            WHERE price_lakh <= ?
-        """
+            if city:
+                query += " AND city ILIKE %s"
+                parameters.append(f"%{city}%")
 
-        parameters = [max_budget]
+            query += """
+                ORDER BY price_lakh ASC
+                LIMIT 12
+            """
 
-        if make:
-            query += " AND make LIKE ?"
-            parameters.append(f"%{make}%")
+            cursor.execute(query, parameters)
+            return cursor.fetchall()
 
-        if city:
-            query += " AND city LIKE ?"
-            parameters.append(f"%{city}%")
-
-        query += """
-            ORDER BY price_lakh ASC
-            LIMIT 12
-        """
-
-        cursor.execute(query, parameters)
-
-        cars = cursor.fetchall()
-
-        return [dict(car) for car in cars]
-
-    finally:
-        connection.close()
 
 # Create AI buying chat session
 def create_buying_chat():

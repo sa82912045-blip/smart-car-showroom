@@ -2,7 +2,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from database.db import (
+from database.db_postgres import (
     get_public_cars,
     add_car,
     update_car,
@@ -123,3 +123,4 @@ def remove_car(car_id: int):
             status_code=500,
             detail=str(error)
         )
+

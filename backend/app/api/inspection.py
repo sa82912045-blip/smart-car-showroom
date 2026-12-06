@@ -1,7 +1,7 @@
 
 from fastapi import APIRouter, HTTPException
 from backend.app.schemas.inspection import InspectionRequest
-from database.db import save_inspection_request
+from database.db_postgres import save_inspection_request
 from backend.app.services.email_notifications import send_notification_email
 
 router = APIRouter(
@@ -49,3 +49,4 @@ Notes: {request.notes}
             status_code=500,
             detail=str(error)
         )
+
