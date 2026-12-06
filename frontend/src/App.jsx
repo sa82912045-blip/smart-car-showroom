@@ -104,7 +104,14 @@ function App() {
   const [message, setMessage] = useState('')
   const [agentReply, setAgentReply] = useState('')
   const [agentLoading, setAgentLoading] = useState(false)
-
+  // Admin Authentication
+  const [adminToken, setAdminToken] = useState(
+    sessionStorage.getItem('adminToken') || ''
+  )
+  const [adminUsername, setAdminUsername] = useState('')
+  const [adminPassword, setAdminPassword] = useState('')
+  const [adminLoginError, setAdminLoginError] = useState('')
+  const [adminLoginLoading, setAdminLoginLoading] = useState(false)
   // Admin Dashboard
   const [adminData, setAdminData] = useState({
     selling: [],
@@ -409,18 +416,62 @@ function App() {
       setAgentLoading(false)
     }
   }
+  // Admin Login
+  const handleAdminLogin = async (event) => {
+    event.preventDefault()
 
-  // Load Admin Dashboard
-  const loadAdminDashboard = async () => {
+    setAdminLoginLoading(true)
+    setAdminLoginError('')
+
+    try {
+      const response = await fetch(`${API}/api/admin/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          username: adminUsername,
+          password: adminPassword
+        })
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Admin login failed')
+      }
+
+      sessionStorage.setItem('adminToken', data.access_token)
+      setAdminToken(data.access_token)
+      setAdminPassword('')
+      await loadAdminDashboard(data.access_token)
+
+    } catch (error) {
+      setAdminLoginError(error.message)
+    } finally {
+      setAdminLoginLoading(false)
+    }
+  }
+   // Load Admin Dashboard
+  const loadAdminDashboard = async (token = adminToken) => {
+    if (!token) {
+      setAdminError('Please login as admin first.')
+      return
+    }
+
     setAdminLoading(true)
     setAdminError('')
 
     try {
+      const headers = {
+        Authorization: `Bearer ${token}`
+      }
+
       const [sellingRes, inspectionRes, maintenanceRes] =
         await Promise.all([
-          fetch(`${API}/api/admin/selling-requests`),
-          fetch(`${API}/api/admin/inspection-requests`),
-          fetch(`${API}/api/admin/maintenance-requests`)
+          fetch(`${API}/api/admin/selling-requests`, { headers }),
+          fetch(`${API}/api/admin/inspection-requests`, { headers }),
+          fetch(`${API}/api/admin/maintenance-requests`, { headers })
         ])
 
       if (
@@ -428,7 +479,7 @@ function App() {
         !inspectionRes.ok ||
         !maintenanceRes.ok
       ) {
-        throw new Error('Could not load admin requests')
+        throw new Error('Could not load admin requests. Please login again.')
       }
 
       const [selling, inspection, maintenance] = await Promise.all([
@@ -438,24 +489,18 @@ function App() {
       ])
 
       setAdminData({
-        selling: Array.isArray(selling)
-          ? selling
-          : selling.requests || [],
-        inspection: Array.isArray(inspection)
-          ? inspection
-          : inspection.requests || [],
-        maintenance: Array.isArray(maintenance)
-          ? maintenance
-          : maintenance.requests || []
+        selling: selling.requests || [],
+        inspection: inspection.requests || [],
+        maintenance: maintenance.requests || []
       })
+
     } catch (error) {
       setAdminError(error.message)
     } finally {
       setAdminLoading(false)
     }
   }
-
-  // Update Admin Request Status
+   // Update Admin Request Status
   const updateAdminStatus = async (type, requestId, newStatus) => {
     const endpoints = {
       selling: 'selling-requests',
@@ -469,14 +514,17 @@ function App() {
         {
           method: 'PATCH',
           headers: {
-            'Content-Type': 'application/json'
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`
           },
           body: JSON.stringify({ status: newStatus })
         }
       )
 
+      const data = await response.json()
+
       if (!response.ok) {
-        throw new Error('Status update failed')
+        throw new Error(data.detail || 'Status update failed')
       }
 
       await loadAdminDashboard()
@@ -504,7 +552,12 @@ function App() {
 
       const response = await fetch(
         `${API}/api/admin/${endpoints[type]}/${requestId}`,
-        { method: 'DELETE' }
+        {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${adminToken}`
+          }
+        }
       )
 
       const data = await response.json()
@@ -519,7 +572,6 @@ function App() {
       setAdminError(error.message)
     }
   }
-
   // Navigation Helper
   const scrollToSection = (id) => {
     document.getElementById(id)?.scrollIntoView({
@@ -1343,7 +1395,49 @@ function App() {
       </div>
     </form>
   </div>
+  {/* ADMIN LOGIN */}
+  {!adminToken && (
+    <div className="form-card">
+      <h3>Admin Login</h3>
 
+      <form onSubmit={handleAdminLogin}>
+        <div className="form-group">
+          <label>Username</label>
+          <input
+            type="text"
+            value={adminUsername}
+            onChange={(e) => setAdminUsername(e.target.value)}
+            placeholder="Enter admin username"
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label>Password</label>
+          <input
+            type="password"
+            value={adminPassword}
+            onChange={(e) => setAdminPassword(e.target.value)}
+            placeholder="Enter admin password"
+            required
+          />
+        </div>
+
+        {adminLoginError && (
+          <p className="error-message">{adminLoginError}</p>
+        )}
+
+        <button
+          type="submit"
+          className="primary-btn"
+          disabled={adminLoginLoading}
+        >
+          {adminLoginLoading ? 'Logging in...' : 'Login'}
+        </button>
+      </form>
+    </div>
+  )}
+  
   {/* CUSTOMER REQUESTS */}
   <div className="admin-requests">
     <div className="admin-header">
