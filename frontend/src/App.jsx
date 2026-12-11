@@ -21,6 +21,27 @@ const initialCarForm = {
 function App() {
   // Car Inventory
   const [cars, setCars] = useState([])
+  // List Your Car Form
+const [listingForm, setListingForm] = useState({
+  seller_name: '',
+  seller_phone: '',
+  make: '',
+  model: '',
+  year: '',
+  price_lakh: '',
+  mileage_km: '',
+  city: '',
+  condition: 'Used',
+  fuel: 'Petrol',
+  transmission: 'Automatic',
+  description: ''
+})
+
+  const [listingMessage, setListingMessage] = useState('')
+  const [listingLoading, setListingLoading] = useState(false)
+  const [publicListings, setPublicListings] = useState([])
+  const [listingsLoading, setListingsLoading] = useState(true)
+  const [listingsError, setListingsError] = useState('')
   const [loading, setLoading] = useState(true)
   const [selectedCar, setSelectedCar] = useState(null)
   const [carMessage, setCarMessage] = useState('')
@@ -113,11 +134,12 @@ function App() {
   const [adminLoginError, setAdminLoginError] = useState('')
   const [adminLoginLoading, setAdminLoginLoading] = useState(false)
   // Admin Dashboard
-  const [adminData, setAdminData] = useState({
-    selling: [],
-    inspection: [],
-    maintenance: []
-  })
+const [adminData, setAdminData] = useState({
+  selling: [],
+  inspection: [],
+  maintenance: [],
+  listings: []
+})
 
   const [adminLoading, setAdminLoading] = useState(false)
   const [adminError, setAdminError] = useState('')
@@ -140,10 +162,97 @@ function App() {
     }
   }
 
+  // Fetch Approved Marketplace Listings
+  const fetchPublicListings = async () => {
+    try {
+      setListingsLoading(true)
+      setListingsError('')
+
+      const response = await fetch(`${API}/api/listings/`)
+
+      if (!response.ok) {
+        throw new Error('Unable to load marketplace listings')
+      }
+
+      const data = await response.json()
+      setPublicListings(data.listings || [])
+    } catch (error) {
+      setListingsError(error.message)
+    } finally {
+      setListingsLoading(false)
+    }
+  }
+
+  // Handle Listing Form Changes
+  const handleListingChange = (event) => {
+    const { name, value } = event.target
+
+    setListingForm((previous) => ({
+      ...previous,
+      [name]: value
+    }))
+  }
+
+  // Submit Car Listing
+  const submitCarListing = async (event) => {
+    event.preventDefault()
+    setListingLoading(true)
+    setListingMessage('')
+
+    try {
+      const response = await fetch(`${API}/api/listings/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          ...listingForm,
+          year: Number(listingForm.year),
+          price_lakh: Number(listingForm.price_lakh),
+          mileage_km: Number(listingForm.mileage_km)
+        })
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          typeof data.detail === 'string'
+            ? data.detail
+            : 'Please check the information and try again.'
+        )
+      }
+
+      setListingMessage(
+        `Your car listing was submitted successfully! Listing ID: ${data.listing_id}. It is waiting for admin approval.`
+      )
+
+      setListingForm({
+        seller_name: '',
+        seller_phone: '',
+        make: '',
+        model: '',
+        year: '',
+        price_lakh: '',
+        mileage_km: '',
+        city: '',
+        condition: 'Used',
+        fuel: 'Petrol',
+        transmission: 'Automatic',
+        description: ''
+      })
+    } catch (error) {
+      setListingMessage(error.message)
+    } finally {
+      setListingLoading(false)
+    }
+  }
+
+  // Load data when the app starts
   useEffect(() => {
     fetchCars()
+    fetchPublicListings()
   }, [])
-
   // Car Form Input Handler
   const handleCarFormChange = (event) => {
     const { name, value } = event.target
@@ -196,7 +305,6 @@ function App() {
       alert('Car deleted successfully!')
       setSelectedCar(null)
       await fetchCars()
-
     } catch (error) {
       alert(error.message)
     }
@@ -256,6 +364,7 @@ function App() {
       setCarFormLoading(false)
     }
   }
+
 
   // ML Price Prediction
   const estimatePrice = async (event) => {
@@ -416,90 +525,150 @@ function App() {
       setAgentLoading(false)
     }
   }
-  // Admin Login
   const handleAdminLogin = async (event) => {
-    event.preventDefault()
+  event.preventDefault()
 
-    setAdminLoginLoading(true)
-    setAdminLoginError('')
+  setAdminLoginLoading(true)
+  setAdminLoginError('')
 
-    try {
-      const response = await fetch(`${API}/api/admin/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          username: adminUsername,
-          password: adminPassword
-        })
+  try {
+    const response = await fetch(`${API}/api/admin/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        username: adminUsername,
+        password: adminPassword
       })
+    })
 
-      const data = await response.json()
+    const data = await response.json()
 
-      if (!response.ok) {
-        throw new Error(data.detail || 'Admin login failed')
-      }
-
-      sessionStorage.setItem('adminToken', data.access_token)
-      setAdminToken(data.access_token)
-      setAdminPassword('')
-      await loadAdminDashboard(data.access_token)
-
-    } catch (error) {
-      setAdminLoginError(error.message)
-    } finally {
-      setAdminLoginLoading(false)
+    if (!response.ok) {
+      throw new Error(data.detail || 'Admin login failed')
     }
+
+    sessionStorage.setItem('adminToken', data.access_token)
+    setAdminToken(data.access_token)
+    setAdminPassword('')
+
+    await loadAdminDashboard(data.access_token)
+
+  } catch (error) {
+    setAdminLoginError(error.message)
+  } finally {
+    setAdminLoginLoading(false)
   }
-   // Load Admin Dashboard
-  const loadAdminDashboard = async (token = adminToken) => {
-    if (!token) {
-      setAdminError('Please login as admin first.')
+}
+  // Load Admin Dashboard
+const loadAdminDashboard = async (token = adminToken) => {
+  if (!token) {
+    setAdminError('Please login as admin first.')
+    return
+  }
+
+  setAdminLoading(true)
+  setAdminError('')
+
+  try {
+    const headers = {
+      Authorization: `Bearer ${token}`
+    }
+
+    const [
+      sellingRes,
+      inspectionRes,
+      maintenanceRes,
+      listingsRes
+    ] = await Promise.all([
+      fetch(`${API}/api/admin/selling-requests`, { headers }),
+      fetch(`${API}/api/admin/inspection-requests`, { headers }),
+      fetch(`${API}/api/admin/maintenance-requests`, { headers }),
+      fetch(`${API}/api/admin/car-listings/pending`, { headers })
+    ])
+
+    const responses = [
+      sellingRes,
+      inspectionRes,
+      maintenanceRes,
+      listingsRes
+    ]
+
+    if (responses.some((res) => res.status === 401)) {
+      sessionStorage.removeItem('adminToken')
+      setAdminToken('')
+      setAdminData({
+        selling: [],
+        inspection: [],
+        maintenance: [],
+        listings: []
+      })
+      setAdminError('Your admin session expired. Please login again.')
       return
     }
 
-    setAdminLoading(true)
-    setAdminError('')
+    if (responses.some((res) => !res.ok)) {
+      throw new Error('Could not load admin data. Please try again.')
+    }
 
-    try {
-      const headers = {
-        Authorization: `Bearer ${token}`
-      }
-
-      const [sellingRes, inspectionRes, maintenanceRes] =
-        await Promise.all([
-          fetch(`${API}/api/admin/selling-requests`, { headers }),
-          fetch(`${API}/api/admin/inspection-requests`, { headers }),
-          fetch(`${API}/api/admin/maintenance-requests`, { headers })
-        ])
-
-      if (
-        !sellingRes.ok ||
-        !inspectionRes.ok ||
-        !maintenanceRes.ok
-      ) {
-        throw new Error('Could not load admin requests. Please login again.')
-      }
-
-      const [selling, inspection, maintenance] = await Promise.all([
+    const [selling, inspection, maintenance, listings] =
+      await Promise.all([
         sellingRes.json(),
         inspectionRes.json(),
-        maintenanceRes.json()
+        maintenanceRes.json(),
+        listingsRes.json()
       ])
 
-      setAdminData({
-        selling: selling.requests || [],
-        inspection: inspection.requests || [],
-        maintenance: maintenance.requests || []
-      })
+    setAdminData({
+      selling: selling.requests || [],
+      inspection: inspection.requests || [],
+      maintenance: maintenance.requests || [],
+      listings: listings.listings || []
+    })
 
-    } catch (error) {
-      setAdminError(error.message)
-    } finally {
-      setAdminLoading(false)
-    }
+  } catch (error) {
+    setAdminError(error.message)
+  } finally {
+    setAdminLoading(false)
   }
+}
+// Approve or Reject Marketplace Listing
+const updateListingStatus = async (listingId, newStatus) => {
+  if (!adminToken) {
+    setAdminError('Please login as admin first.')
+    return
+  }
+
+  try {
+    setAdminError('')
+
+    const response = await fetch(
+      `${API}/api/admin/car-listings/${listingId}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({
+          status: newStatus
+        })
+      }
+    )
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(result.detail || 'Could not update listing status.')
+    }
+
+    await loadAdminDashboard(adminToken)
+
+  } catch (error) {
+    setAdminError(error.message)
+  }
+}
    // Update Admin Request Status
   const updateAdminStatus = async (type, requestId, newStatus) => {
     const endpoints = {
@@ -594,6 +763,7 @@ function App() {
         <div className="nav-links">
           <a href="#home">Home</a>
           <a href="#cars">Buy Cars</a>
+          <a href="#marketplace">Live Marketplace</a>
           <a href="#estimator">Price Estimator</a>
           <a href="#selling">Sell Cars</a>
           <a href="#inspection">Inspection</a>
@@ -728,7 +898,180 @@ function App() {
     </div>
   </div>
 )}
-      {/* PART 3 STARTS HERE */}
+{/* PUBLIC CAR MARKETPLACE */}
+<section className="cars-section" id="marketplace">
+  <h2>Live Car Marketplace</h2>
+  <p>Explore cars approved by our admin team.</p>
+
+  <button
+    type="button"
+    className="primary-btn"
+    onClick={fetchPublicListings}
+    disabled={listingsLoading}
+  >
+    {listingsLoading ? 'Refreshing...' : 'Refresh Listings'}
+  </button>
+
+  {listingsLoading ? (
+    <p>Loading marketplace listings...</p>
+  ) : listingsError ? (
+    <p>{listingsError}</p>
+  ) : publicListings.length === 0 ? (
+    <p>No approved listings available.</p>
+  ) : (
+    <div className="cars-grid">
+      {publicListings.map((car) => (
+        <div className="car-card" key={car.id}>
+          <div className="car-image">
+            {car.make} {car.model}
+          </div>
+
+          <div className="car-details">
+            <h3>{car.make} {car.model}</h3>
+
+            <p>Year: {car.year}</p>
+            <p>
+              Mileage: {Number(car.mileage_km).toLocaleString()} km
+            </p>
+            <p>City: {car.city}</p>
+            <p>Condition: {car.condition}</p>
+            <p>Fuel: {car.fuel}</p>
+            <p>Transmission: {car.transmission}</p>
+
+            <h3 className="car-price">
+              PKR {car.price_lakh} Lakh
+            </h3>
+
+            <span className="status-badge approved">
+              Admin Approved
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  )}</section>
+{/* LIST YOUR CAR */}
+<section className="section section-light" id="list-your-car">
+  <div className="container">
+    <div className="section-heading">
+      <span className="section-tag">SELL YOUR CAR</span>
+      <h2>List Your Car</h2>
+      <p>Submit your car details for admin approval.</p>
+    </div>
+
+    <div className="form-card">
+      {listingMessage && (
+        <p className="form-message">{listingMessage}</p>
+      )}
+
+      <form onSubmit={submitCarListing} className="listing-form">
+        <div className="form-grid">
+          <div className="form-group">
+            <label>Your Name</label>
+            <input name="seller_name" placeholder="Your Name"
+              value={listingForm.seller_name}
+              onChange={handleListingChange} required />
+          </div>
+
+          <div className="form-group">
+            <label>Phone Number</label>
+            <input type="tel" name="seller_phone" placeholder="Phone Number"
+              value={listingForm.seller_phone}
+              onChange={handleListingChange} required />
+          </div>
+
+          <div className="form-group">
+            <label>Car Make</label>
+            <input name="make" placeholder="e.g. Toyota"
+              value={listingForm.make}
+              onChange={handleListingChange} required />
+          </div>
+
+          <div className="form-group">
+            <label>Car Model</label>
+            <input name="model" placeholder="e.g. Corolla"
+              value={listingForm.model}
+              onChange={handleListingChange} required />
+          </div>
+
+          <div className="form-group">
+            <label>Manufacturing Year</label>
+            <input type="number" name="year" placeholder="e.g. 2022"
+              min="1900" max="2100"
+              value={listingForm.year}
+              onChange={handleListingChange} required />
+          </div>
+
+          <div className="form-group">
+            <label>Price (Lakh)</label>
+            <input type="number" name="price_lakh"
+              placeholder="e.g. 45" min="0.01" step="0.01"
+              value={listingForm.price_lakh}
+              onChange={handleListingChange} required />
+          </div>
+
+          <div className="form-group">
+            <label>Mileage (KM)</label>
+            <input type="number" name="mileage_km"
+              placeholder="e.g. 50000" min="0"
+              value={listingForm.mileage_km}
+              onChange={handleListingChange} required />
+          </div>
+
+          <div className="form-group">
+            <label>City</label>
+            <input name="city" placeholder="e.g. Lahore"
+              value={listingForm.city}
+              onChange={handleListingChange} required />
+          </div>
+
+          <div className="form-group">
+            <label>Car Condition</label>
+            <select name="condition" value={listingForm.condition}
+              onChange={handleListingChange} required>
+              <option value="Used">Used</option>
+              <option value="New">New</option>
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label>Fuel Type</label>
+            <select name="fuel" value={listingForm.fuel}
+              onChange={handleListingChange} required>
+              <option value="Petrol">Petrol</option>
+              <option value="Diesel">Diesel</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="Electric">Electric</option>
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label>Transmission</label>
+            <select name="transmission" value={listingForm.transmission}
+              onChange={handleListingChange} required>
+              <option value="Automatic">Automatic</option>
+              <option value="Manual">Manual</option>
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label>Description</label>
+            <textarea name="description"
+              placeholder="Describe your car"
+              rows="3"
+              value={listingForm.description}
+              onChange={handleListingChange} />
+          </div>
+        </div>
+
+        <button type="submit" className="primary-btn"
+          disabled={listingLoading}>
+          {listingLoading ? "Submitting..." : "Submit Car Listing"}
+        </button>
+      </form>
+    </div>
+  </div>
+</section>
       {/* PRICE ESTIMATOR */}
       <section className="section" id="estimator">
         <div className="container">
@@ -1437,7 +1780,67 @@ function App() {
       </form>
     </div>
   )}
-  
+  {/* MARKETPLACE LISTINGS */}
+<div className="admin-requests">
+  <div className="admin-header">
+    <div>
+      <h3>Pending Marketplace Listings</h3>
+      <p>Review and manage cars submitted by sellers.</p>
+    </div>
+
+    <span className="status-badge pending">
+      {adminData.listings?.length || 0} Pending
+    </span>
+  </div>
+
+  <div className="request-groups">
+    {adminData.listings?.length > 0 ? (
+      adminData.listings.map((listing) => (
+        <div className="request-card" key={listing.id}>
+          <div className="request-card-heading">
+            <h4>
+              {listing.make} {listing.model} ({listing.year})
+            </h4>
+
+            <span className="status-badge pending">
+              {listing.status}
+            </span>
+          </div>
+
+          <p><strong>Seller:</strong> {listing.seller_name}</p>
+          <p><strong>Phone:</strong> {listing.seller_phone}</p>
+          <p><strong>Price:</strong> {listing.price_lakh} Lakh</p>
+          <p><strong>Mileage:</strong> {listing.mileage_km} KM</p>
+          <p><strong>City:</strong> {listing.city}</p>
+          <p><strong>Condition:</strong> {listing.condition}</p>
+          <p><strong>Fuel:</strong> {listing.fuel}</p>
+          <p><strong>Transmission:</strong> {listing.transmission}</p>
+          <p><strong>Description:</strong> {listing.description || 'No description'}</p>
+
+          <div className="form-actions">
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={() => updateListingStatus(listing.id, 'approved')}
+            >
+              Approve Listing
+            </button>
+
+            <button
+              type="button"
+              className="delete-btn"
+              onClick={() => updateListingStatus(listing.id, 'rejected')}
+            >
+              Reject Listing
+            </button>
+          </div>
+        </div>
+      ))
+    ) : (
+      <p>No pending marketplace listings found.</p>
+    )}
+  </div>
+</div>
   {/* CUSTOMER REQUESTS */}
   <div className="admin-requests">
     <div className="admin-header">
@@ -1462,7 +1865,7 @@ function App() {
 
     <div className="request-groups">
 
-   
+
       {/* SELLING REQUESTS */}
       <div className="request-group">
         <h3>Selling Requests</h3>
@@ -1737,7 +2140,7 @@ function App() {
         </div>
       </footer>
     </div>
-  );
+   );
 }
 
 export default App;

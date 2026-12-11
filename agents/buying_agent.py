@@ -57,7 +57,7 @@ def create_buying_chat():
     client = genai.Client(api_key=api_key)
 
     chat = client.chats.create(
-        model="gemini-3.5-flash-lite",
+       model="gemini-3.8-flash",
 
         config=types.GenerateContentConfig(
 

@@ -61,7 +61,7 @@ def create_database():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         """,
-        """
+         """
         CREATE TABLE IF NOT EXISTS maintenance_requests (
             id BIGSERIAL PRIMARY KEY,
             global_request_id BIGINT,
@@ -76,6 +76,28 @@ def create_database():
             notes TEXT,
             status TEXT DEFAULT 'Pending',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS car_listings (
+            id BIGSERIAL PRIMARY KEY,
+            seller_name TEXT NOT NULL,
+            seller_phone TEXT NOT NULL,
+            make TEXT NOT NULL,
+            model TEXT NOT NULL,
+            year INTEGER NOT NULL,
+            price_lakh DOUBLE PRECISION NOT NULL,
+            mileage_km BIGINT NOT NULL,
+            city TEXT NOT NULL,
+            condition TEXT NOT NULL,
+            fuel TEXT NOT NULL,
+            transmission TEXT NOT NULL,
+            description TEXT,
+            image_urls JSONB DEFAULT '[]'::jsonb,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'approved', 'rejected', 'sold')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            approved_at TIMESTAMP
         )
         """,
         """
@@ -135,8 +157,7 @@ def get_all_cars():
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT * FROM cars ORDER BY id DESC")
-            return cursor.fetchall()
-
+        return cursor.fetchall()
 
 def get_public_cars(limit=12):
     with get_connection() as connection:
@@ -226,7 +247,7 @@ def get_all_selling_requests():
                 SELECT * FROM selling_requests
                 ORDER BY global_request_id DESC
             """)
-            return cursor.fetchall()
+        return cursor.fetchall()
 
 
 def update_selling_request_status(request_id, status):
@@ -264,7 +285,7 @@ def get_all_inspection_requests():
                 SELECT * FROM inspection_requests
                 ORDER BY global_request_id DESC
             """)
-            return cursor.fetchall()
+        return cursor.fetchall()
 
 
 def update_inspection_request_status(request_id, status):
@@ -302,7 +323,7 @@ def get_all_maintenance_requests():
                 SELECT * FROM maintenance_requests
                 ORDER BY global_request_id DESC
             """)
-            return cursor.fetchall()
+        return cursor.fetchall()
 
 
 def update_maintenance_request_status(request_id, status):
@@ -340,3 +361,100 @@ def delete_maintenance_request(request_id):
                 (request_id,)
             )
             return cursor.rowcount > 0
+def add_car_listing(
+    seller_name,
+    seller_phone,
+    make,
+    model,
+    year,
+    price_lakh,
+    mileage_km,
+    city,
+    condition,
+    fuel,
+    transmission,
+    description
+):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                INSERT INTO car_listings (
+                    seller_name,
+                    seller_phone,
+                    make,
+                    model,
+                    year,
+                    price_lakh,
+                    mileage_km,
+                    city,
+                    condition,
+                    fuel,
+                    transmission,
+                    description
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s
+                )
+                RETURNING id
+            """, (
+                seller_name,
+                seller_phone,
+                make,
+                model,
+                year,
+                price_lakh,
+                mileage_km,
+                city,
+                condition,
+                fuel,
+                transmission,
+                description
+            ))
+
+            result = cursor.fetchone()
+
+            return result["id"]
+def get_approved_car_listings(limit=50):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT *
+                FROM car_listings
+                WHERE status = 'approved'
+                ORDER BY created_at DESC
+                LIMIT %s
+            """, (limit,))
+        return cursor.fetchall()
+def get_pending_car_listings():
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT *
+                FROM car_listings
+                WHERE status = 'pending'
+                ORDER BY created_at ASC
+            """)
+        return cursor.fetchall()
+def update_car_listing_status(listing_id, new_status):
+    if new_status not in ("approved", "rejected"):
+        raise ValueError("Invalid listing status.")
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                UPDATE car_listings
+                SET
+                    status = %s,
+                    approved_at = CASE
+                        WHEN %s = 'approved' THEN CURRENT_TIMESTAMP
+                        ELSE NULL
+                    END
+                WHERE id = %s
+                  AND status = 'pending'
+                RETURNING id
+            """, (new_status, new_status, listing_id))
+
+            result = cursor.fetchone()
+
+            return result is not None

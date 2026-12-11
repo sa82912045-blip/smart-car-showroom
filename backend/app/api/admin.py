@@ -8,6 +8,7 @@ import secrets
 import base64
 
 from fastapi import APIRouter, HTTPException, Header, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
 from database.db_postgres import (
@@ -19,13 +20,17 @@ from database.db_postgres import (
     update_maintenance_request_status,
     delete_selling_request,
     delete_inspection_request,
-    delete_maintenance_request
+    delete_maintenance_request,
+    get_pending_car_listings,
+    update_car_listing_status
 )
 
 router = APIRouter(
     prefix="/api/admin",
     tags=["Admin Dashboard"]
 )
+
+bearer_scheme = HTTPBearer()
 
 
 class AdminLogin(BaseModel):
@@ -64,7 +69,9 @@ def create_token(username: str):
     return f"{encoded}.{signature}"
 
 
-def verify_admin(authorization: str = Header(default="")):
+def verify_admin(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)
+):
     secret = os.getenv("ADMIN_TOKEN_SECRET")
 
     if not secret:
@@ -73,13 +80,7 @@ def verify_admin(authorization: str = Header(default="")):
             detail="Admin authentication is not configured."
         )
 
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=401,
-            detail="Admin login required."
-        )
-
-    token = authorization[7:]
+    token = credentials.credentials
 
     try:
         encoded, supplied_signature = token.rsplit(".", 1)
@@ -153,6 +154,8 @@ protected_router = APIRouter(
 )
 
 
+# Existing selling, inspection and maintenance endpoints
+
 @protected_router.get("/selling-requests")
 def selling_requests():
     return {"requests": get_all_selling_requests()}
@@ -173,9 +176,15 @@ def update_selling_status(request_id: int, data: StatusUpdate):
     updated = update_selling_request_status(request_id, data.status)
 
     if not updated:
-        raise HTTPException(status_code=404, detail="Selling request not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Selling request not found."
+        )
 
-    return {"status": "success", "message": "Selling request status updated."}
+    return {
+        "status": "success",
+        "message": "Selling request status updated."
+    }
 
 
 @protected_router.patch("/inspection-requests/{request_id}")
@@ -183,9 +192,15 @@ def update_inspection_status(request_id: int, data: StatusUpdate):
     updated = update_inspection_request_status(request_id, data.status)
 
     if not updated:
-        raise HTTPException(status_code=404, detail="Inspection request not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Inspection request not found."
+        )
 
-    return {"status": "success", "message": "Inspection request status updated."}
+    return {
+        "status": "success",
+        "message": "Inspection request status updated."
+    }
 
 
 @protected_router.patch("/maintenance-requests/{request_id}")
@@ -193,9 +208,15 @@ def update_maintenance_status(request_id: int, data: StatusUpdate):
     updated = update_maintenance_request_status(request_id, data.status)
 
     if not updated:
-        raise HTTPException(status_code=404, detail="Maintenance request not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Maintenance request not found."
+        )
 
-    return {"status": "success", "message": "Maintenance request status updated."}
+    return {
+        "status": "success",
+        "message": "Maintenance request status updated."
+    }
 
 
 @protected_router.delete("/selling-requests/{request_id}")
@@ -203,9 +224,15 @@ def remove_selling_request(request_id: int):
     deleted = delete_selling_request(request_id)
 
     if not deleted:
-        raise HTTPException(status_code=404, detail="Selling request not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Selling request not found."
+        )
 
-    return {"status": "success", "message": "Selling request deleted."}
+    return {
+        "status": "success",
+        "message": "Selling request deleted."
+    }
 
 
 @protected_router.delete("/inspection-requests/{request_id}")
@@ -213,9 +240,15 @@ def remove_inspection_request(request_id: int):
     deleted = delete_inspection_request(request_id)
 
     if not deleted:
-        raise HTTPException(status_code=404, detail="Inspection request not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Inspection request not found."
+        )
 
-    return {"status": "success", "message": "Inspection request deleted."}
+    return {
+        "status": "success",
+        "message": "Inspection request deleted."
+    }
 
 
 @protected_router.delete("/maintenance-requests/{request_id}")
@@ -223,9 +256,52 @@ def remove_maintenance_request(request_id: int):
     deleted = delete_maintenance_request(request_id)
 
     if not deleted:
-        raise HTTPException(status_code=404, detail="Maintenance request not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Maintenance request not found."
+        )
 
-    return {"status": "success", "message": "Maintenance request deleted."}
+    return {
+        "status": "success",
+        "message": "Maintenance request deleted."
+    }
+
+
+# Marketplace admin endpoints
+
+@protected_router.get("/car-listings/pending")
+def pending_car_listings():
+    return {
+        "status": "success",
+        "listings": get_pending_car_listings()
+    }
+
+
+@protected_router.patch("/car-listings/{listing_id}")
+def review_car_listing(listing_id: int, data: StatusUpdate):
+    if data.status not in ("approved", "rejected"):
+        raise HTTPException(
+            status_code=400,
+            detail="Status must be approved or rejected."
+        )
+
+    updated = update_car_listing_status(
+        listing_id,
+        data.status
+    )
+
+    if not updated:
+        raise HTTPException(
+            status_code=404,
+            detail="Pending car listing not found."
+        )
+
+    return {
+        "status": "success",
+        "message": f"Car listing {data.status} successfully.",
+        "listing_id": listing_id,
+        "listing_status": data.status
+    }
 
 
 router.include_router(protected_router)

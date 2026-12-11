@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from backend.app.api.listings import router as listings_router
 
 from database.db_postgres import create_database
 from backend.app.api.cars import router as cars_router
@@ -38,7 +39,7 @@ app.include_router(selling_router)
 app.include_router(inspection_router)
 app.include_router(maintenance_router)
 app.include_router(admin_router)
-
+app.include_router(listings_router)
 @app.get("/")
 def home():
     return {

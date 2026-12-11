@@ -1317,3 +1317,46 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+/* LIST YOUR CAR FORM */
+.listing-form {
+  width: 100%;
+}
+
+.listing-form .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  margin-bottom: 25px;
+}
+
+.listing-form .form-group {
+  width: 100%;
+  min-width: 0;
+}
+
+.listing-form .form-group select,
+.listing-form .form-group input,
+.listing-form .form-group textarea {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+}
+
+.listing-form .form-group textarea {
+  resize: vertical;
+}
+
+.listing-form > .primary-btn {
+  min-width: 220px;
+}
+
+@media (max-width: 650px) {
+  .listing-form .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .listing-form > .primary-btn {
+    width: 100%;
+  }
+}
