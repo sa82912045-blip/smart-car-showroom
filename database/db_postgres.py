@@ -1,18 +1,33 @@
-﻿import os
+﻿
+import os
 import psycopg
 from psycopg.rows import dict_row
 
+
+# ==========================================
+# DATABASE CONNECTION
+# ==========================================
 
 def get_connection():
     database_url = os.getenv("DATABASE_URL")
 
     if not database_url:
-        raise RuntimeError("DATABASE_URL is missing from environment variables.")
+        raise RuntimeError(
+            "DATABASE_URL is missing from environment variables."
+        )
 
-    return psycopg.connect(database_url, row_factory=dict_row)
+    return psycopg.connect(
+        database_url,
+        row_factory=dict_row
+    )
 
+
+# ==========================================
+# CREATE DATABASE TABLES
+# ==========================================
 
 def create_database():
+
     statements = [
         """
         CREATE TABLE IF NOT EXISTS cars (
@@ -28,6 +43,7 @@ def create_database():
             transmission TEXT
         )
         """,
+
         """
         CREATE TABLE IF NOT EXISTS selling_requests (
             id BIGSERIAL PRIMARY KEY,
@@ -45,6 +61,7 @@ def create_database():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         """,
+
         """
         CREATE TABLE IF NOT EXISTS inspection_requests (
             id BIGSERIAL PRIMARY KEY,
@@ -61,7 +78,8 @@ def create_database():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         """,
-         """
+
+        """
         CREATE TABLE IF NOT EXISTS maintenance_requests (
             id BIGSERIAL PRIMARY KEY,
             global_request_id BIGINT,
@@ -78,6 +96,7 @@ def create_database():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         """,
+
         """
         CREATE TABLE IF NOT EXISTS car_listings (
             id BIGSERIAL PRIMARY KEY,
@@ -95,11 +114,19 @@ def create_database():
             description TEXT,
             image_urls JSONB DEFAULT '[]'::jsonb,
             status TEXT NOT NULL DEFAULT 'pending'
-                CHECK (status IN ('pending', 'approved', 'rejected', 'sold')),
+                CHECK (
+                    status IN (
+                        'pending',
+                        'approved',
+                        'rejected',
+                        'sold'
+                    )
+                ),
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             approved_at TIMESTAMP
         )
         """,
+
         """
         CREATE TABLE IF NOT EXISTS request_sequence (
             id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -110,6 +137,7 @@ def create_database():
 
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             for statement in statements:
                 cursor.execute(statement)
 
@@ -123,6 +151,7 @@ def create_database():
                     SELECT global_request_id FROM maintenance_requests
                 ) AS all_requests
             """)
+
             next_id = cursor.fetchone()["max_id"] + 1
 
             cursor.execute("""
@@ -138,37 +167,66 @@ def create_database():
     print("PostgreSQL database created successfully!")
 
 
+# ==========================================
+# GLOBAL REQUEST ID
+# ==========================================
+
 def get_next_global_request_id(cursor):
+
     cursor.execute("""
         UPDATE request_sequence
         SET next_id = next_id + 1
         WHERE id = 1
         RETURNING next_id - 1 AS allocated_id
     """)
+
     result = cursor.fetchone()
 
     if result is None:
-        raise RuntimeError("Request sequence is not initialized.")
+        raise RuntimeError(
+            "Request sequence is not initialized."
+        )
 
     return result["allocated_id"]
 
 
+# ==========================================
+# CARS
+# ==========================================
+
 def get_all_cars():
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute("SELECT * FROM cars ORDER BY id DESC")
-        return cursor.fetchall()
+
+            cursor.execute("""
+                SELECT *
+                FROM cars
+                ORDER BY id DESC
+            """)
+
+            return cursor.fetchall()
+
 
 def get_public_cars(limit=12):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute("SELECT COUNT(*) AS total FROM cars")
+
+            cursor.execute("""
+                SELECT COUNT(*) AS total
+                FROM cars
+            """)
+
             total_cars = cursor.fetchone()["total"]
 
-            cursor.execute(
-                "SELECT * FROM cars ORDER BY id DESC LIMIT %s",
-                (limit,)
-            )
+            cursor.execute("""
+                SELECT *
+                FROM cars
+                ORDER BY id DESC
+                LIMIT %s
+            """, (limit,))
+
             cars = cursor.fetchall()
 
             return {
@@ -177,190 +235,381 @@ def get_public_cars(limit=12):
             }
 
 
-def add_car(make, model, year, price, mileage,
-            city, condition, fuel, transmission):
+def add_car(
+    make,
+    model,
+    year,
+    price,
+    mileage,
+    city,
+    condition,
+    fuel,
+    transmission
+):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             cursor.execute("""
                 INSERT INTO cars (
-                    make, model, year, price_lakh,
-                    mileage_km, city, condition, fuel, transmission
+                    make,
+                    model,
+                    year,
+                    price_lakh,
+                    mileage_km,
+                    city,
+                    condition,
+                    fuel,
+                    transmission
                 )
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """, (
-                make, model, year, price, mileage,
-                city, condition, fuel, transmission
+                make,
+                model,
+                year,
+                price,
+                mileage,
+                city,
+                condition,
+                fuel,
+                transmission
             ))
 
 
 def delete_car(car_id):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                "DELETE FROM cars WHERE id = %s",
-                (car_id,)
-            )
+
+            cursor.execute("""
+                DELETE FROM cars
+                WHERE id = %s
+            """, (car_id,))
+
             return cursor.rowcount > 0
 
 
-def update_car(car_id, make, model, year, price, mileage,
-               city, condition, fuel, transmission):
+def update_car(
+    car_id,
+    make,
+    model,
+    year,
+    price,
+    mileage,
+    city,
+    condition,
+    fuel,
+    transmission
+):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             cursor.execute("""
                 UPDATE cars SET
-                    make = %s, model = %s, year = %s,
-                    price_lakh = %s, mileage_km = %s,
-                    city = %s, condition = %s,
-                    fuel = %s, transmission = %s
+                    make = %s,
+                    model = %s,
+                    year = %s,
+                    price_lakh = %s,
+                    mileage_km = %s,
+                    city = %s,
+                    condition = %s,
+                    fuel = %s,
+                    transmission = %s
                 WHERE id = %s
             """, (
-                make, model, year, price, mileage,
-                city, condition, fuel, transmission, car_id
+                make,
+                model,
+                year,
+                price,
+                mileage,
+                city,
+                condition,
+                fuel,
+                transmission,
+                car_id
             ))
+
             return cursor.rowcount > 0
 
 
-def save_selling_request(customer_name, phone, make, model, year,
-                         mileage, fuel, transmission, estimated_price):
+# ==========================================
+# SELLING REQUESTS
+# ==========================================
+
+def save_selling_request(
+    customer_name,
+    phone,
+    make,
+    model,
+    year,
+    mileage,
+    fuel,
+    transmission,
+    estimated_price
+):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             global_id = get_next_global_request_id(cursor)
 
             cursor.execute("""
                 INSERT INTO selling_requests (
-                    global_request_id, customer_name, phone, make, model,
-                    year, mileage_km, fuel, transmission, estimated_price_lakh
+                    global_request_id,
+                    customer_name,
+                    phone,
+                    make,
+                    model,
+                    year,
+                    mileage_km,
+                    fuel,
+                    transmission,
+                    estimated_price_lakh
                 )
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """, (
-                global_id, customer_name, phone, make, model,
-                year, mileage, fuel, transmission, estimated_price
+                global_id,
+                customer_name,
+                phone,
+                make,
+                model,
+                year,
+                mileage,
+                fuel,
+                transmission,
+                estimated_price
             ))
+
     return True
 
 
 def get_all_selling_requests():
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             cursor.execute("""
-                SELECT * FROM selling_requests
+                SELECT *
+                FROM selling_requests
                 ORDER BY global_request_id DESC
             """)
-        return cursor.fetchall()
+
+            return cursor.fetchall()
 
 
 def update_selling_request_status(request_id, status):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             cursor.execute("""
-                UPDATE selling_requests SET status = %s WHERE id = %s
+                UPDATE selling_requests
+                SET status = %s
+                WHERE id = %s
             """, (status, request_id))
+
             return cursor.rowcount > 0
 
 
-def save_inspection_request(customer_name, phone, make, model, year,
-                            city, preferred_date, notes):
+def delete_selling_request(request_id):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
+            cursor.execute("""
+                DELETE FROM selling_requests
+                WHERE id = %s
+            """, (request_id,))
+
+            return cursor.rowcount > 0
+
+
+# ==========================================
+# INSPECTION REQUESTS
+# ==========================================
+
+def save_inspection_request(
+    customer_name,
+    phone,
+    make,
+    model,
+    year,
+    city,
+    preferred_date,
+    notes
+):
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+
             global_id = get_next_global_request_id(cursor)
 
             cursor.execute("""
                 INSERT INTO inspection_requests (
-                    global_request_id, customer_name, phone, make, model,
-                    year, city, preferred_date, notes
+                    global_request_id,
+                    customer_name,
+                    phone,
+                    make,
+                    model,
+                    year,
+                    city,
+                    preferred_date,
+                    notes
                 )
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """, (
-                global_id, customer_name, phone, make, model,
-                year, city, preferred_date, notes
+                global_id,
+                customer_name,
+                phone,
+                make,
+                model,
+                year,
+                city,
+                preferred_date,
+                notes
             ))
+
     return True
 
 
 def get_all_inspection_requests():
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             cursor.execute("""
-                SELECT * FROM inspection_requests
+                SELECT *
+                FROM inspection_requests
                 ORDER BY global_request_id DESC
             """)
-        return cursor.fetchall()
+
+            return cursor.fetchall()
 
 
 def update_inspection_request_status(request_id, status):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             cursor.execute("""
-                UPDATE inspection_requests SET status = %s WHERE id = %s
+                UPDATE inspection_requests
+                SET status = %s
+                WHERE id = %s
             """, (status, request_id))
-            return cursor.rowcount > 0
 
-
-def save_maintenance_request(customer_name, phone, make, model, year,
-                             city, service_type, preferred_date, notes):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            global_id = get_next_global_request_id(cursor)
-
-            cursor.execute("""
-                INSERT INTO maintenance_requests (
-                    global_request_id, customer_name, phone, make, model,
-                    year, city, service_type, preferred_date, notes
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            """, (
-                global_id, customer_name, phone, make, model,
-                year, city, service_type, preferred_date, notes
-            ))
-    return True
-
-
-def get_all_maintenance_requests():
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute("""
-                SELECT * FROM maintenance_requests
-                ORDER BY global_request_id DESC
-            """)
-        return cursor.fetchall()
-
-
-def update_maintenance_request_status(request_id, status):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute("""
-                UPDATE maintenance_requests SET status = %s WHERE id = %s
-            """, (status, request_id))
-            return cursor.rowcount > 0
-def delete_selling_request(request_id):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "DELETE FROM selling_requests WHERE id = %s",
-                (request_id,)
-            )
             return cursor.rowcount > 0
 
 
 def delete_inspection_request(request_id):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                "DELETE FROM inspection_requests WHERE id = %s",
-                (request_id,)
-            )
+
+            cursor.execute("""
+                DELETE FROM inspection_requests
+                WHERE id = %s
+            """, (request_id,))
+
+            return cursor.rowcount > 0
+
+
+# ==========================================
+# MAINTENANCE REQUESTS
+# ==========================================
+
+def save_maintenance_request(
+    customer_name,
+    phone,
+    make,
+    model,
+    year,
+    city,
+    service_type,
+    preferred_date,
+    notes
+):
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+
+            global_id = get_next_global_request_id(cursor)
+
+            cursor.execute("""
+                INSERT INTO maintenance_requests (
+                    global_request_id,
+                    customer_name,
+                    phone,
+                    make,
+                    model,
+                    year,
+                    city,
+                    service_type,
+                    preferred_date,
+                    notes
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """, (
+                global_id,
+                customer_name,
+                phone,
+                make,
+                model,
+                year,
+                city,
+                service_type,
+                preferred_date,
+                notes
+            ))
+
+    return True
+
+
+def get_all_maintenance_requests():
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+
+            cursor.execute("""
+                SELECT *
+                FROM maintenance_requests
+                ORDER BY global_request_id DESC
+            """)
+
+            return cursor.fetchall()
+
+
+def update_maintenance_request_status(request_id, status):
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+
+            cursor.execute("""
+                UPDATE maintenance_requests
+                SET status = %s
+                WHERE id = %s
+            """, (status, request_id))
+
             return cursor.rowcount > 0
 
 
 def delete_maintenance_request(request_id):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                "DELETE FROM maintenance_requests WHERE id = %s",
-                (request_id,)
-            )
+
+            cursor.execute("""
+                DELETE FROM maintenance_requests
+                WHERE id = %s
+            """, (request_id,))
+
             return cursor.rowcount > 0
+
+
+# ==========================================
+# CAR MARKETPLACE LISTINGS
+# ==========================================
+
 def add_car_listing(
     seller_name,
     seller_phone,
@@ -375,8 +624,10 @@ def add_car_listing(
     transmission,
     description
 ):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             cursor.execute("""
                 INSERT INTO car_listings (
                     seller_name,
@@ -415,9 +666,13 @@ def add_car_listing(
             result = cursor.fetchone()
 
             return result["id"]
+
+
 def get_approved_car_listings(limit=50):
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             cursor.execute("""
                 SELECT *
                 FROM car_listings
@@ -425,35 +680,50 @@ def get_approved_car_listings(limit=50):
                 ORDER BY created_at DESC
                 LIMIT %s
             """, (limit,))
-        return cursor.fetchall()
+
+            return cursor.fetchall()
+
+
 def get_pending_car_listings():
+
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             cursor.execute("""
                 SELECT *
                 FROM car_listings
                 WHERE status = 'pending'
                 ORDER BY created_at ASC
             """)
-        return cursor.fetchall()
+
+            return cursor.fetchall()
+
+
 def update_car_listing_status(listing_id, new_status):
+
     if new_status not in ("approved", "rejected"):
         raise ValueError("Invalid listing status.")
 
     with get_connection() as connection:
         with connection.cursor() as cursor:
+
             cursor.execute("""
                 UPDATE car_listings
                 SET
                     status = %s,
                     approved_at = CASE
-                        WHEN %s = 'approved' THEN CURRENT_TIMESTAMP
+                        WHEN %s = 'approved'
+                        THEN CURRENT_TIMESTAMP
                         ELSE NULL
                     END
                 WHERE id = %s
                   AND status = 'pending'
                 RETURNING id
-            """, (new_status, new_status, listing_id))
+            """, (
+                new_status,
+                new_status,
+                listing_id
+            ))
 
             result = cursor.fetchone()
 

@@ -73,7 +73,8 @@ def get_public_listings():
             "listings": listings
         }
 
-    except Exception:
+    except Exception as e:
+        print("PUBLIC LISTINGS ERROR:", repr(e))
         raise HTTPException(
             status_code=500,
             detail="Unable to fetch car listings."
